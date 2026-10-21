@@ -78,3 +78,4 @@ git push -u origin main
 应用源码从第四版维护包整理，未修改现有应用业务代码。核对信息见 [源码来源](docs/source-origin.json)，本次整理验证见 [验证记录](docs/验证记录.md)。
 
 当前未附加开源许可证，项目组可在确定授权方式后补充。模型、llama.cpp、LibreOffice、Python 等第三方组件按各自许可使用与分发；此仓库不包含这些组件的二进制文件。团队协作和第三方依赖说明见 [协作约定](CONTRIBUTING.md)。
+"# OfficeSystem" 
