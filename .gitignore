@@ -1,0 +1,44 @@
+# Local build and verification output
+/stage/
+/qa/
+/.cache/
+/dist/
+/artifacts/
+**/bin/
+**/obj/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Third-party runtimes and model weights (keep src/runtime helpers)
+/runtime/
+**/*.gguf
+**/*.safetensors
+**/*.onnx
+**/*.exe
+**/*.dll
+**/*.pdb
+**/*.zip
+**/*.7z
+**/*.rar
+
+# Application state, user files and temporary content
+**/data/
+**/输出/
+**/任务临时文件/
+**/temp/
+**/__pycache__/
+*.pyc
+*.tmp
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+Thumbs.db
+Desktop.ini
+.DS_Store
