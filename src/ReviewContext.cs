@@ -35,10 +35,11 @@ namespace OfficeAssistant.Four {
             if(result.Count==0)throw new InvalidDataException("表格没有可核对的记录："+file.Name);
             return result;
         }
-        public static List<string> Evidence(OfficeTask task,Attachment target) {
+        public static List<string> Evidence(OfficeTask task,Attachment target,IDictionary<string,List<string>> cache=null) {
             var sources=ReferenceTools.Batches(task).Where(s=>!String.IsNullOrWhiteSpace(s)).ToList();
             foreach(var file in task.Attachments.Where(a=>a.IncludeInCheck&&!a.UseAsReference&&a.Id!=target.Id)) {
-                var segments=Segments(file);
+                List<string> segments;
+                if(cache==null||!cache.TryGetValue(file.Id,out segments))segments=Segments(file);
                 for(int index=0;index<segments.Count;index++)sources.Add("【联合核对文件："+file.Name+"；范围：完整检查数据；片段："+(index+1)+"/"+segments.Count+"；用途：按用户要求关联其他文件，不自动视为标准】\n"+segments[index]);
             }
             var batches=new List<string>();var current=new StringBuilder();

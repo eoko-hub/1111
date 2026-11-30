@@ -23,6 +23,7 @@ namespace OfficeAssistant.Four.Desktop {
         static TextBlock Label(string value) { return new TextBlock { Text=value,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,6,4,6) }; }
         public ReferenceWindow(Attachment attachment) {
             Title="参考设置 · "+attachment.Name;Width=1100;Height=820;MinWidth=850;MinHeight=700;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            UiTheme.Apply(Resources,UiTheme.Accent);Background=UiTheme.Brush(UiTheme.Canvas);Foreground=UiTheme.Brush(UiTheme.Ink);
             var root=new Grid { Margin=new Thickness(14) };root.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });Content=root;
             var top=new StackPanel();root.Children.Add(top);top.Children.Add(Label("全文或选区二选一。文档可选中文字后加入，表格可跨工作表选中单元格后统一加入，也可输入范围。加入操作不会覆盖已有参考内容；是否检查此文件仍由外部勾选决定。"));
             var options=new WrapPanel();mode=new ComboBox { MinWidth=110,Margin=new Thickness(4),Padding=new Thickness(8) };mode.Items.Add("全文");mode.Items.Add("选区");mode.SelectedItem=String.IsNullOrWhiteSpace(attachment.ReferenceExcerpt)?"全文":"选区";

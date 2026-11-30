@@ -6,7 +6,7 @@ using System.Windows;
 namespace OfficeAssistant.Four.Desktop {
     public static class EntryPoint {
         [STAThread] public static void Main() {
-            System.Windows.Media.RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
+            // Let WPF use GPU rendering when available; it falls back to software in RDP sessions.
             var application=new Application();application.DispatcherUnhandledException+=(sender,error)=>{MessageBox.Show(error.Exception.Message,"办公助手4",MessageBoxButton.OK,MessageBoxImage.Error);error.Handled=true;};
             using(var instance=new Mutex(false,"Local\\OfficeAssistant4.Desktop")) {
                 bool acquired=false;try {
@@ -16,7 +16,7 @@ namespace OfficeAssistant.Four.Desktop {
                     Environment.SetEnvironmentVariable("TEMP",data.Temp);Environment.SetEnvironmentVariable("TMP",data.Temp);Environment.SetEnvironmentVariable("PYTHONDONTWRITEBYTECODE","1");
                     application.Run(new WorkspaceWindow(install,data));
                 }catch(Exception failure) { MessageBox.Show(failure.Message,"办公助手4启动失败",MessageBoxButton.OK,MessageBoxImage.Error); }
-                finally { if(acquired)instance.ReleaseMutex(); }
+                finally { LocalServer.Shutdown();if(acquired)instance.ReleaseMutex(); }
             }
         }
     }

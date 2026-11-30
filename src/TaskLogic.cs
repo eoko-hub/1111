@@ -20,7 +20,9 @@ namespace OfficeAssistant.Four {
         public string Review(OfficeTask task,CancellationToken cancel) {
             Require(task);var files=task.Attachments.Where(a=>a.IncludeInCheck).ToList();if(files.Count==0)throw new ArgumentException("请勾选至少一个参与检查的文件；参考文件也可以勾选。");
             string[] rules=Regex.Split(task.Request,@"[\r\n；;]+").Select(s=>s.Trim()).Where(s=>s.Length>0).ToArray();if(rules.Length>8)throw new ArgumentException("本轮最多8条要求，建议把相关要求合为一条。");
-            var plans=files.Select(file=>new { File=file,Segments=ReviewContext.Segments(file),Evidence=ReviewContext.Evidence(task,file) }).ToList();
+            var segmentCache=new Dictionary<string,List<string>>();
+            foreach(var file in files)segmentCache[file.Id]=ReviewContext.Segments(file);
+            var plans=files.Select(file=>new { File=file,Segments=segmentCache[file.Id],Evidence=ReviewContext.Evidence(task,file,segmentCache) }).ToList();
             long total=plans.Sum(plan=>(long)plan.Segments.Count*plan.Evidence.Count)*rules.Length;
             if(total>ReviewContext.MaximumCalls)throw new InvalidDataException("本次跨文件核对范围过大，请减少文件、要求或参考范围，或改用Python任务。模型检查尚未开始，原稿已保留。");
             var findings=new List<string>();int position=0;

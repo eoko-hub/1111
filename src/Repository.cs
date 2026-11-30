@@ -15,7 +15,8 @@ namespace OfficeAssistant.Four {
         public static T Copy<T>(T value) { return Read<T>(Write(value)); }
     }
     public sealed class Repository {
-        readonly object sync=new object(); public string Root { get; private set; }
+        readonly object sync=new object();readonly Dictionary<string,HistoryRow> historyIndex=new Dictionary<string,HistoryRow>();bool historyLoaded;
+        public string Root { get; private set; }
         public string Temp { get { string p=Path.Combine(Root,"temp");Directory.CreateDirectory(p);return p; } }
         public Repository(string root) { Root=Path.GetFullPath(root);Directory.CreateDirectory(Root); }
         public void CleanTemporary(string directory) {
@@ -53,7 +54,7 @@ namespace OfficeAssistant.Four {
             lock(sync) {
                 Validate(task);string file=TaskFile(task.Id);string text=JsonText.Write(task);WriteAtomic(file,text);
                 var row=new HistoryRow { Id=task.Id,Feature=task.Feature,Title=task.Title,Updated=String.IsNullOrEmpty(task.ModelStartedAt)?task.CreatedAt:task.ModelStartedAt,State=task.Events.Count==0?"草稿":task.Events.Last().Status,Steps=task.Events.Count,Bytes=Encoding.UTF8.GetByteCount(text) };
-                WriteAtomic(Inside(Root,"index/"+task.Id+".json"),JsonText.Write(row));
+                WriteAtomic(Inside(Root,"index/"+task.Id+".json"),JsonText.Write(row));EnsureIndex();historyIndex[row.Id]=row;
             }
         }
         static void Validate(OfficeTask task) {
@@ -63,17 +64,21 @@ namespace OfficeAssistant.Four {
             foreach(string name in task.ImageNames)if(Path.GetFileName(name)!=name||name.Contains(".."))throw new InvalidDataException("图片文件名无效。");
         }
         public OfficeTask Load(string id) { lock(sync) { var task=JsonText.Read<OfficeTask>(File.ReadAllText(TaskFile(id),Encoding.UTF8));Validate(task);return task; } }
-        public List<HistoryRow> History() {
-            lock(sync) {
-                string folder=Inside(Root,"index");Directory.CreateDirectory(folder);var rows=new List<HistoryRow>();
-                foreach(string file in Directory.GetFiles(folder,"*.json")) { try { var row=JsonText.Read<HistoryRow>(File.ReadAllText(file,Encoding.UTF8));CheckId(row.Id);rows.Add(row); }catch { rows.Add(new HistoryRow{Id=Path.GetFileNameWithoutExtension(file),Title="历史索引损坏",State="损坏",Updated=""}); } }
-                return rows.OrderByDescending(r=>r.Updated).ToList();
+        void EnsureIndex() {
+            if(historyLoaded)return;
+            string folder=Inside(Root,"index");Directory.CreateDirectory(folder);
+            foreach(string file in Directory.GetFiles(folder,"*.json")) {
+                string id=Path.GetFileNameWithoutExtension(file);
+                try { var row=JsonText.Read<HistoryRow>(File.ReadAllText(file,Encoding.UTF8));CheckId(row.Id);historyIndex[row.Id]=row; }
+                catch { historyIndex[id]=new HistoryRow{Id=id,Title="历史索引损坏",State="损坏",Updated=""}; }
             }
+            historyLoaded=true;
         }
+        public List<HistoryRow> History() { lock(sync) { EnsureIndex();return historyIndex.Values.OrderByDescending(r=>r.Updated).ToList(); } }
         public void Record(OfficeTask task,string action,string input,string output,string status) { task.Events.Add(new TaskEvent { Action=action,Input=input??"",Output=output??"",Status=status });Save(task); }
         public void ModelBeginning(OfficeTask task) { task.ModelStartedAt=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");Save(task); }
         public void Delete(string id) {
-            lock(sync) { foreach(string file in new[]{TaskFile(id),Inside(Root,"index/"+CheckId(id)+".json")})if(File.Exists(file))File.Delete(file);string folder=Inside(Root,"assets/"+CheckId(id));if(Directory.Exists(folder))Directory.Delete(folder,true); }
+            lock(sync) { foreach(string file in new[]{TaskFile(id),Inside(Root,"index/"+CheckId(id)+".json")})if(File.Exists(file))File.Delete(file);string folder=Inside(Root,"assets/"+CheckId(id));if(Directory.Exists(folder))Directory.Delete(folder,true);EnsureIndex();historyIndex.Remove(id); }
         }
         public string AssetFile(OfficeTask task,string name) { CheckId(task.Id);return Inside(Root,"assets/"+task.Id+"/"+name); }
         public string AddImage(OfficeTask task,string source) {

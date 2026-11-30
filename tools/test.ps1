@@ -4,6 +4,9 @@
     [string]$ComponentRoot = ''
 )
 $ErrorActionPreference = 'Stop'
+# Some hosts define both HTTP_PROXY and http_proxy; Start-Process then fails with
+# duplicate environment keys. Tests are local, so keep only one spelling.
+$env:http_proxy = $null; $env:https_proxy = $null; $env:all_proxy = $null
 . (Join-Path $PSScriptRoot 'common.ps1')
 $app = Get-RepositoryPath 'stage\OfficeAssistant4_交付包'
 if (-not (Test-Path -LiteralPath (Join-Path $app 'OfficeAssistant.Core.dll'))) {
@@ -44,7 +47,12 @@ try {
     $process = Start-Process -FilePath $executable -ArgumentList $arguments -WorkingDirectory $run -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run 'stdout.txt') -RedirectStandardError (Join-Path $run 'stderr.txt')
     $process.WaitForExit()
     Get-Content -LiteralPath (Join-Path $run 'stdout.txt') -Encoding UTF8
-    if ($process.ExitCode -ne 0) {
+    # Some PowerShell hosts return a null ExitCode for child processes; use the
+    # result marker written by the test itself as a reliable fallback.
+    $markerName = switch ($Suite) { 'Cross' { 'cross-result.txt' } 'Core' { 'core-result.txt' } 'Model' { 'cross-real-result.txt' } 'UI' { 'ui-result.txt' } default { 'probe-result.txt' } }
+    $passed = Test-Path -LiteralPath (Join-Path $run $markerName)
+    if ($null -ne $process.ExitCode) { $passed = $passed -and $process.ExitCode -eq 0 }
+    if (-not $passed) {
         Get-Content -LiteralPath (Join-Path $run 'stderr.txt') -Encoding UTF8
         throw ($Suite + ' 测试失败，记录位于 ' + $run)
     }
