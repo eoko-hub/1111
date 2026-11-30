@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -33,7 +33,8 @@ namespace OfficeAssistant.Four {
                 }
             }
             string scope=String.Join("\n",task.Attachments.Where(a=>a.UseAsReference).Select(a=>"- "+a.Name+"："+ReferenceTools.Summary(a)));
-            string report="# "+task.Title+"\n\n要求："+task.Request+"\n\n检查范围："+files.Count+"个勾选文件，参考用途与是否检查分别设置。以下意见需人工复核。\n"+(files.Count>1?"\n联合核对文件："+String.Join("、",files.Select(f=>f.Name))+"。按要求关联各文件的原始记录，依据方向以用户要求为准；已设参考的文件仅在所选参考范围内用于对照。\n":"")+(scope.Length==0?"\n未手动设置参考文件。多个检查文件仍参与联合核对。":"\n本次参考范围：\n"+scope+"\n参考按原文分批对照，不以模型摘要替代依据。")+"\n\n"+String.Join("\n\n",findings);
+            string learned=task.ReferencePicks==null?"":String.Join("\n",task.ReferencePicks.Where(p=>p!=null).Select(p=>"- "+p.NoteTitle+"（"+p.Location+"）")); // [第五单]
+            string report="# "+task.Title+"\n\n要求："+task.Request+"\n\n检查范围："+files.Count+"个勾选文件，参考用途与是否检查分别设置。以下意见需人工复核。\n"+(files.Count>1?"\n联合核对文件："+String.Join("、",files.Select(f=>f.Name))+"。按要求关联各文件的原始记录，依据方向以用户要求为准；已设参考的文件仅在所选参考范围内用于对照。\n":"")+(scope.Length==0?"\n未手动设置参考文件。多个检查文件仍参与联合核对。":"\n本次参考范围：\n"+scope+"\n参考按原文分批对照，不以模型摘要替代依据。")+"\n\n"+String.Join("\n\n",findings)+(learned.Length==0?"":"\n\n本次采用的学习库片段：\n"+learned+"\n以上片段按学习库保存的原文对照，未采用的资料不进入本次检查上下文。"); // [第五单]
             if(findings.Count>1) { progress("整理综合结论");string digest=Condense(String.Join("\n",findings),5000,"汇总已经识别的问题",cancel);string summary=model.Complete(Context+ReviewContext.DecisionInstructions+"合并以下检查发现，保留两侧文件名、匹配记录、单元格、矛盾与待确认事项，避免复述原文。相同记录的重复结论合并；其他批次已找到对应项时，不把本批未覆盖当成全局缺失。依据方向以用户要求为准，不颠倒A与B。只根据已有发现总结，短证据最多25字。\n要求："+task.Request+"\n"+digest,900,cancel);summary=Regex.Replace(summary,@"(?m)^(\s*(?:\*\*)?(?:短证据|原文证据|参考证据)(?:\*\*)?\s*[：:]\s*)([^\n]+)$",m=>m.Groups[1].Value+BriefQuote(m.Groups[2].Value));report+="\n\n## 综合结论\n"+summary; }return report;
         }
         public static string BriefQuote(string text) { return text.Length<=25?text:text.Substring(0,12)+"…"+text.Substring(text.Length-12); }
