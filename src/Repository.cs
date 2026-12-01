@@ -43,11 +43,12 @@ namespace OfficeAssistant.Four {
             finally { if(File.Exists(temp))File.Delete(temp); }
         }
         string TaskFile(string id) { return Inside(Root,"history/"+CheckId(id)+".json"); }
-        public OfficeTask NewTask(string feature) {
+        public OfficeTask NewTask(string feature) { return NewTask(feature,"DOCX"); }
+        public OfficeTask NewTask(string feature,string format) {
             lock(sync) {
                 string path=Inside(Root,"counters.json");var numbers=File.Exists(path)?JsonText.Read<Dictionary<string,int>>(File.ReadAllText(path,Encoding.UTF8)):new Dictionary<string,int>();int count;numbers.TryGetValue(feature,out count);
                 foreach(var row in History().Where(r=>r.Feature==feature)) { var match=Regex.Match(row.Title??"","^"+Regex.Escape(feature)+@"(\d+)$");int used;if(match.Success&&Int32.TryParse(match.Groups[1].Value,out used))count=Math.Max(count,used); }
-                numbers[feature]=checked(count+1);WriteAtomic(path,JsonText.Write(numbers));var task=new OfficeTask { Feature=feature,Title=feature+numbers[feature] };Save(task);return task;
+                numbers[feature]=checked(count+1);WriteAtomic(path,JsonText.Write(numbers));var task=new OfficeTask { Feature=feature,Title=feature+numbers[feature],Format=format };Save(task);return task;
             }
         }
         public void Save(OfficeTask task) {
@@ -89,6 +90,12 @@ namespace OfficeAssistant.Four {
         }
         public List<LearningNote> Learning() { lock(sync) { string file=Inside(Root,"learning.json");return File.Exists(file)?JsonText.Read<List<LearningNote>>(File.ReadAllText(file,Encoding.UTF8)):new List<LearningNote>(); } }
         public void SaveLearning(List<LearningNote> notes) { lock(sync)WriteAtomic(Inside(Root,"learning.json"),JsonText.Write(notes)); }
+        public List<PolishSolution> PolishSolutions() { lock(sync) { string file=Inside(Root,"polish-solutions.json");if(!File.Exists(file))return new List<PolishSolution>();var rows=JsonText.Read<List<PolishSolution>>(File.ReadAllText(file,Encoding.UTF8));if(rows==null||rows.Any(s=>s==null||String.IsNullOrWhiteSpace(s.Id)||String.IsNullOrWhiteSpace(s.Name)||String.IsNullOrWhiteSpace(s.Rules)||s.Name.Length>80||s.Rules.Length>2000))throw new InvalidDataException("润色方案数据无效；原文件已保留，请检查或备份后修复。");return rows; } }
+        public List<PolishSolution> SafePolishSolutions(out string error) { try { error="";return PolishSolutions(); }catch(Exception ex){error=ex.Message;return new List<PolishSolution>();} }
+        public void SavePolishSolution(PolishSolution solution) { if(solution==null||String.IsNullOrWhiteSpace(solution.Name)||String.IsNullOrWhiteSpace(solution.Rules))throw new InvalidDataException("请填写方案名称和润色规则。");if(solution.Name.Length>80||solution.Rules.Length>2000)throw new InvalidDataException("方案名称限80字，规则限2000字。");lock(sync) { var rows=PolishSolutions();var existing=rows.FirstOrDefault(s=>s.Id==solution.Id);if(existing==null)rows.Add(solution);else { existing.Name=solution.Name;existing.Rules=solution.Rules; }WriteAtomic(Inside(Root,"polish-solutions.json"),JsonText.Write(rows)); } }
+        public List<StylePreference> StylePreferences() { lock(sync) { string file=Inside(Root,"style-preferences.json");if(!File.Exists(file))return new List<StylePreference>();var rows=JsonText.Read<List<StylePreference>>(File.ReadAllText(file,Encoding.UTF8));if(rows==null||rows.Any(s=>s==null||String.IsNullOrWhiteSpace(s.Id)||String.IsNullOrWhiteSpace(s.Name)||String.IsNullOrWhiteSpace(s.DocumentType)||String.IsNullOrWhiteSpace(s.Rules)||s.Name.Length>80||s.DocumentType.Length>80||s.Rules.Length>1200||((s.Excerpt??"").Length>500)))throw new InvalidDataException("风格偏好数据无效；原文件已保留，请检查或备份后修复。");return rows; } }
+        public List<StylePreference> SafeStylePreferences(out string error) { try { error="";return StylePreferences(); }catch(Exception ex){error=ex.Message;return new List<StylePreference>();} }
+        public void SaveStylePreference(StylePreference preference) { if(preference==null||String.IsNullOrWhiteSpace(preference.Name)||String.IsNullOrWhiteSpace(preference.DocumentType)||String.IsNullOrWhiteSpace(preference.Rules))throw new InvalidDataException("请填写风格名称、文档类型和规则。");if(preference.Name.Length>80||preference.DocumentType.Length>80||preference.Rules.Length>1200||(preference.Excerpt??"").Length>500)throw new InvalidDataException("风格名称和类型限80字，规则限1200字，示例限500字。");lock(sync) { var rows=StylePreferences();var existing=rows.FirstOrDefault(s=>s.Id==preference.Id);if(existing==null)rows.Add(preference);else { existing.Name=preference.Name;existing.DocumentType=preference.DocumentType;existing.Rules=preference.Rules;existing.Excerpt=preference.Excerpt??""; }WriteAtomic(Inside(Root,"style-preferences.json"),JsonText.Write(rows)); } }
         public UserOptions Options() { string file=Inside(Root,"preferences.json");return File.Exists(file)?JsonText.Read<UserOptions>(File.ReadAllText(file,Encoding.UTF8)):new UserOptions(); }
         public void SaveOptions(UserOptions options) { WriteAtomic(Inside(Root,"preferences.json"),JsonText.Write(options)); }
         public void ExportHistory(IEnumerable<string> ids,string destination) {

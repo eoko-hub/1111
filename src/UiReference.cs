@@ -8,7 +8,11 @@ using System.Windows.Data;
 
 namespace OfficeAssistant.Four.Desktop {
     public sealed class ReferenceScopeConverter : IValueConverter {
-        public object Convert(object value,Type target,object parameter,CultureInfo culture) { string text=value as string;return String.IsNullOrWhiteSpace(text)?"全文":"选区 "+text.Length+"字"; }
+        public object Convert(object value,Type target,object parameter,CultureInfo culture) {
+            var file=value as Attachment;
+            if(file==null||!file.UseAsReference)return "—";
+            return String.IsNullOrWhiteSpace(file.ReferenceExcerpt)?"全文":"已选范围";
+        }
         public object ConvertBack(object value,Type target,object parameter,CultureInfo culture) { throw new NotSupportedException(); }
     }
     public sealed class ReferenceWindow : Window {
@@ -22,16 +26,17 @@ namespace OfficeAssistant.Four.Desktop {
         }
         static TextBlock Label(string value) { return new TextBlock { Text=value,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,6,4,6) }; }
         public ReferenceWindow(Attachment attachment) {
-            Title="参考设置 · "+attachment.Name;Width=1100;Height=820;MinWidth=850;MinHeight=700;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-            UiTheme.Apply(Resources,UiTheme.Accent);Background=UiTheme.Brush(UiTheme.Canvas);Foreground=UiTheme.Brush(UiTheme.Ink);
+            Title="参考设置 · "+attachment.Name;Width=1000;Height=740;MinWidth=720;MinHeight=590;WindowStartupLocation=WindowStartupLocation.CenterOwner;
             var root=new Grid { Margin=new Thickness(14) };root.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });Content=root;
-            var top=new StackPanel();root.Children.Add(top);top.Children.Add(Label("全文或选区二选一。文档可选中文字后加入，表格可跨工作表选中单元格后统一加入，也可输入范围。加入操作不会覆盖已有参考内容；是否检查此文件仍由外部勾选决定。"));
+            var top=new StackPanel();root.Children.Add(top);
+            var heading=Label("选择参考范围");heading.FontSize=20;heading.FontWeight=FontWeights.SemiBold;top.Children.Add(heading);
+            top.Children.Add(Label("可以使用全文，也可以只参考选中的文字或单元格。"));
             var options=new WrapPanel();mode=new ComboBox { MinWidth=110,Margin=new Thickness(4),Padding=new Thickness(8) };mode.Items.Add("全文");mode.Items.Add("选区");mode.SelectedItem=String.IsNullOrWhiteSpace(attachment.ReferenceExcerpt)?"全文":"选区";
             role=new ComboBox { MinWidth=140,Margin=new Thickness(4),Padding=new Thickness(8) };foreach(string item in new[]{"事实依据","检查标准","格式范本"})role.Items.Add(item);role.SelectedItem=attachment.ReferenceRole??"事实依据";if(role.SelectedIndex<0)role.SelectedIndex=0;
             options.Children.Add(Label("范围"));options.Children.Add(mode);options.Children.Add(Label("用途"));options.Children.Add(role);top.Children.Add(options);
             notes=new TextBox { Text=attachment.ReferenceNotes??"",AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=55,Margin=new Thickness(4),VerticalScrollBarVisibility=ScrollBarVisibility.Auto };top.Children.Add(Label("参考说明，例如“以金额和币种为准”或“只参考结构，不参考示例事实”"));top.Children.Add(notes);
             var bottom=new StackPanel();Grid.SetRow(bottom,2);root.Children.Add(bottom);bottom.Children.Add(Label("已加入的选区，可编辑。选择全文时不会使用下方选区。"));
-            excerpt=new TextBox { Text=attachment.ReferenceExcerpt??"",AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=155,Margin=new Thickness(4),VerticalScrollBarVisibility=ScrollBarVisibility.Auto };bottom.Children.Add(excerpt);
+            excerpt=new TextBox { Text=attachment.ReferenceExcerpt??"",AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=108,Margin=new Thickness(4),VerticalScrollBarVisibility=ScrollBarVisibility.Auto };bottom.Children.Add(excerpt);
             Action adapt=()=>excerpt.IsEnabled=Convert.ToString(mode.SelectedItem)=="选区";mode.SelectionChanged+=(s,e)=>adapt();adapt();
             var actions=new WrapPanel();actions.Children.Add(Button("清空选区",()=>{excerpt.Clear();mode.SelectedItem="选区";}));actions.Children.Add(Button("保存参考设置",()=>{if(Notes.Length>500)throw new ArgumentException("参考说明请控制在500字内。");if(Convert.ToString(mode.SelectedItem)=="选区"&&String.IsNullOrWhiteSpace(excerpt.Text))throw new ArgumentException("请先加入选区，或把范围改为全文。");if(excerpt.Text.Length>200000)throw new ArgumentException("参考选区超过20万字，请缩小范围。");DialogResult=true;}));actions.Children.Add(Button("取消",()=>DialogResult=false));bottom.Children.Add(actions);
             var center=new DockPanel();Grid.SetRow(center,1);root.Children.Add(center);

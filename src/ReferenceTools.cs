@@ -20,6 +20,11 @@ namespace OfficeAssistant.Four {
                     current.AppendLine(part);current.AppendLine();
                 }
             }
+            // [第五单] 已采用的学习库片段参与本次参考上下文
+            foreach(string extra in ReferenceSearch.Blocks(task)) { // [第五单]
+                if(current.Length>0&&current.Length+extra.Length>3400) { batches.Add(current.ToString());current.Clear(); } // [第五单]
+                current.AppendLine(extra);current.AppendLine(); // [第五单]
+            } // [第五单]
             if(current.Length>0)batches.Add(current.ToString());
             if(batches.Count>24)throw new InvalidDataException("参考资料过多，本轮超过24个片段。请在“参考设置”中选择相关文字或单元格范围后重试；系统没有截断或替换您的资料。");
             if(batches.Count==0)batches.Add("");return batches;

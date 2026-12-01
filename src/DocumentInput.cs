@@ -51,12 +51,12 @@ namespace OfficeAssistant.Four {
                 case ".txt": case ".md": attachment.PlainText=TextFile(source);break;
                 case ".csv": case ".tsv": attachment.Sheets.Add(new WorkbookSheet { Title=Path.GetFileNameWithoutExtension(source),Cells=ParseDelimited(TextFile(source),extension==".csv"?',':'\t') });break;
                 case ".xlsx": attachment.Sheets=ReadWorkbook(source);break;
-                case ".docx": attachment.PlainText=ReadWord(source);break;
+                case ".docx": { List<string> paragraphs;attachment.PlainText=ReadWord(source,out paragraphs);attachment.Paragraphs=paragraphs;break; }
                 case ".pptx": attachment.PlainText=ReadSlides(source);break;
                 case ".odt": case ".odp": case ".odg": using(var archive=ZipFile.OpenRead(source)) { XNamespace text="urn:oasis:names:tc:opendocument:xmlns:text:1.0";attachment.PlainText=String.Join("\n",ReadXml(archive,"content.xml").Descendants().Where(e=>e.Name==text+"p"||e.Name==text+"h").Select(e=>e.Value)); }break;
                 case ".doc": case ".ppt": case ".pdf": case ".xls": case ".ods": {
                     string scratch=Repository.Inside(repository.Temp,"read-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(scratch);
-                    try { string format=extension==".doc"?"docx":extension==".ppt"?"pptx":extension==".pdf"?"odg":"xlsx";var extracted=Read(conversion.ConvertFile(source,format,scratch,cancel),cancel);attachment.PlainText=extracted.PlainText;attachment.Sheets=extracted.Sheets; }
+                    try { string format=extension==".doc"?"docx":extension==".ppt"?"pptx":extension==".pdf"?"odg":"xlsx";var extracted=Read(conversion.ConvertFile(source,format,scratch,cancel),cancel);attachment.PlainText=extracted.PlainText;attachment.Sheets=extracted.Sheets;attachment.Paragraphs=extracted.Paragraphs; }
                     finally { repository.CleanTemporary(scratch); }break;
                 }
                 default: throw new InvalidDataException("尚不支持文件类型 "+extension);
@@ -67,10 +67,16 @@ namespace OfficeAssistant.Four {
             if(String.IsNullOrWhiteSpace(attachment.PlainText))throw new InvalidDataException("没有提取到可读文字；扫描图片请先转为可复制文字，系统未内置OCR。");if(attachment.PlainText.Length>2000000)throw new InvalidDataException("提取内容超过200万字符，请拆分文件。");return attachment;
         }
         static string WordParagraph(XElement element,XNamespace word) { return String.Concat(element.Descendants().Where(e=>e.Name==word+"t"||e.Name==word+"br"||e.Name==word+"tab").Select(e=>e.Name==word+"t"?e.Value:e.Name==word+"tab"?"\t":"\n")); }
-        static string ReadWord(string source) {
-            XNamespace word="http://schemas.openxmlformats.org/wordprocessingml/2006/main";var output=new StringBuilder();using(var archive=ZipFile.OpenRead(source)) {
+        static string ReadWord(string source) { List<string> ignored;return ReadWord(source,out ignored); }
+        /// <summary>读 Word 正文；paragraphs 按真实段落顺序给出每段文本（段内换行保留为段内换行符）。</summary>
+        static string ReadWord(string source,out List<string> paragraphs) {
+            XNamespace word="http://schemas.openxmlformats.org/wordprocessingml/2006/main";var output=new StringBuilder();paragraphs=new List<string>();using(var archive=ZipFile.OpenRead(source)) {
                 var body=ReadXml(archive,"word/document.xml").Descendants(word+"body").First();int index=0;
-                foreach(var element in body.Elements())if(element.Name==word+"p")output.AppendLine("段"+(++index)+"："+WordParagraph(element,word));else if(element.Name==word+"tbl") {
+                foreach(var element in body.Elements())if(element.Name==word+"p") {
+                    string text=WordParagraph(element,word);
+                    paragraphs.Add(text);
+                    output.AppendLine("段"+(++index)+"："+text);
+                } else if(element.Name==word+"tbl") {
                     output.AppendLine("表格");foreach(var row in element.Elements(word+"tr"))output.AppendLine("| "+String.Join(" | ",row.Elements(word+"tc").Select(cell=>String.Join(" / ",cell.Elements(word+"p").Select(p=>WordParagraph(p,word)))))+" |");
                 }
             }return output.ToString();
@@ -99,7 +105,7 @@ namespace OfficeAssistant.Four {
                             else { int style=(int?)cell.Attribute("s")??0,numberFormat=style<formats.Count?formats[style]:0;string format=custom.ContainsKey(numberFormat)?custom[numberFormat]:"";double numeric;
                                 if(Double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out numeric)) { if(numberFormat>=14&&numberFormat<=22||Regex.IsMatch(format,@"[yY].*[dD]|[dD].*[yY]")) { try { value=DateTime.FromOADate(numeric).ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture).Replace(" 00:00:00",""); }catch(ArgumentException) { } }else if(Regex.IsMatch(format,@"^0{2,20}$")&&numeric>=0&&numeric==Math.Floor(numeric))value=numeric.ToString(format,CultureInfo.InvariantCulture); }
                             }
-                            values[column]=value;var formula=cell.Element(excel+"f");if(formula!=null)sheet.Formulas[coordinate]=formula.Value;
+                            values[column]=value;sheet.Types[coordinate]=kind??"n";var formula=cell.Element(excel+"f");if(formula!=null)sheet.Formulas[coordinate]=formula.Value;
                         }
                     }sheets.Add(sheet);
                 }

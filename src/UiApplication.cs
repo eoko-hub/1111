@@ -16,7 +16,7 @@ namespace OfficeAssistant.Four.Desktop {
                     Environment.SetEnvironmentVariable("TEMP",data.Temp);Environment.SetEnvironmentVariable("TMP",data.Temp);Environment.SetEnvironmentVariable("PYTHONDONTWRITEBYTECODE","1");
                     application.Run(new WorkspaceWindow(install,data));
                 }catch(Exception failure) { MessageBox.Show(failure.Message,"知策办公 4启动失败",MessageBoxButton.OK,MessageBoxImage.Error); }
-                finally { if(acquired)instance.ReleaseMutex(); }
+                finally { if(acquired) { LocalModelServer.Shutdown();instance.ReleaseMutex(); } }
             }
         }
     }
