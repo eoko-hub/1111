@@ -6,7 +6,7 @@ namespace OfficeAssistant.Four {
         public string Accent { get; set; } public string Typeface { get; set; }
         public double TextSize { get; set; } public string ExportFolder { get; set; }
         public string ModelFile { get; set; } public bool Notify { get; set; } public bool Sound { get; set; }
-        public UserOptions() { Accent="#2769A5";Typeface="Microsoft YaHei UI";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true; }
+        public UserOptions() { Accent="#1A73E8";Typeface="Microsoft YaHei UI";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true; }
     }
     public sealed class WorkbookSheet {
         public string Title { get; set; } public List<List<string>> Cells { get; set; }
