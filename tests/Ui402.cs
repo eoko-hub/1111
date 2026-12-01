@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -23,6 +24,138 @@ static class Ui402 {
     static void Call(object value,string name,params object[] arguments) { value.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(value,arguments); }
     static void Click(Window window,string name) { Tree(window).OfType<Button>().First(b=>Convert.ToString(b.Content)==name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(); }
     static void Save(Window window,string path) { window.UpdateLayout();var content=(FrameworkElement)window.Content;var bitmap=new RenderTargetBitmap((int)content.ActualWidth,(int)content.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(path))png.Save(stream); }
+    sealed class PolishModel : ITextModel {
+        public string Reply;
+        public string Prompt;
+        public string Complete(string prompt,int outputTokens,CancellationToken cancel) {
+            cancel.ThrowIfCancellationRequested();
+            Prompt=prompt;
+            return Reply;
+        }
+    }
+    static void CheckSettings(Window window,Repository repo,string root) {
+        var old=JsonText.Read<UserOptions>("{\"Notify\":false}");
+        Check(old.InferenceMode==LocalInferenceMode.Automatic&&old.DefaultTextFormat=="DOCX"&&!old.Notify,
+            "older preference files retain implicit defaults");
+        var existing=repo.NewTask("文本撰写");
+        existing.Format="PPTX";repo.Save(existing);
+        Call(window,"OpenPage","设置",null);Pump();
+        var mode=Tree(window).OfType<ComboBox>().Single(box=>AutomationProperties.GetName(box)=="推理方式");
+        var format=Tree(window).OfType<ComboBox>().Single(box=>AutomationProperties.GetName(box)=="默认文档格式");
+        mode.SelectedItem="仅 CPU";format.SelectedItem="PDF";
+        window.Width=820;window.Height=620;Pump();window.UpdateLayout();
+        var save=Tree(window).OfType<Button>().Single(button=>Equals(button.Content,"保存并应用设置"));
+        var position=save.TranslatePoint(new Point(0,0),window);
+        Check(save.IsVisible&&position.Y>=0&&position.Y+save.ActualHeight<window.ActualHeight,
+            "settings save stays visible in the minimum window size");
+        Click(window,"保存并应用设置");
+        var saved=repo.Options();
+        Check(saved.InferenceMode==LocalInferenceMode.CpuOnly&&saved.DefaultTextFormat=="PDF",
+            "inference mode and default export format persist");
+        Call(window,"OpenPage","文本撰写",existing);Pump();
+        Check(((OfficeTask)Field(window,"active")).Format=="PPTX","saved format applies only to new tasks");
+        Call(window,"ResetTask");Pump();
+        Check(((OfficeTask)Field(window,"active")).Format=="PDF","new writing task uses the saved default format");
+        Call(window,"OpenPage","连续润色",null);Pump();
+        Call(window,"ResetTask");Pump();
+        Check(((OfficeTask)Field(window,"active")).Format=="PDF","new polish task uses the saved default format");
+        window.Width=1320;window.Height=860;
+        Call(window,"OpenPage","设置",null);Pump();
+        Save(window,Path.Combine(root,"设置.png"));
+    }
+    static void CheckPolishing(Window window,Repository repo,Installation app,string root) {
+        var changes=PolishDiff.Compare("请尽快提交材料。\r\n抄送办公室。","请及时提交资料。\n抄送办公室。");
+        Check(changes.Any(c=>c.Kind==PolishChangeKind.Removed&&c.Text=="尽快")
+            &&changes.Any(c=>c.Kind==PolishChangeKind.Added&&c.Text=="及时")
+            &&changes.Any(c=>c.Kind==PolishChangeKind.Same&&c.Text.Contains("提交"))
+            &&changes.Any(c=>c.Kind==PolishChangeKind.Same&&c.Text.Contains("抄送办公室。")),
+            "polish comparison highlights separate Chinese edits and keeps unchanged text");
+        var fallback=PolishDiff.Compare("前"+new string('甲',400)+"后","前"+new string('乙',400)+"后");
+        Check(String.Concat(fallback.Where(c=>c.Kind!=PolishChangeKind.Added).Select(c=>c.Text))=="前"+new string('甲',400)+"后"
+            &&String.Concat(fallback.Where(c=>c.Kind!=PolishChangeKind.Removed).Select(c=>c.Text))=="前"+new string('乙',400)+"后",
+            "bounded comparison preserves both sides of a fully rewritten passage");
+        Check(PolishDiff.Compare("第一段\r\n第二段","第一段\n第二段").All(c=>c.Kind==PolishChangeKind.Same)
+            &&PolishDiff.Compare("甲😀乙","甲😁乙").Any(c=>c.Kind==PolishChangeKind.Removed&&c.Text=="😀"),
+            "line-ending normalization and supplementary characters are preserved");
+        const string deadline="报送截止时间为周五下午五点。";
+        var rows=PolishDiff.CompareParagraphs("标题\n\n纸质版送交办公室。\n\n"+deadline,
+            "标题\n\n"+deadline+"\n\n提交电子版。");
+        Check(rows.Count==4&&rows[1].After==null&&rows[2].IsUnchanged&&rows[2].Before==deadline
+            &&rows[2].BeforeNumber==3&&rows[2].AfterNumber==2&&rows[3].Before==null,
+            "the unchanged last paragraph stays aligned across a deletion and an insertion");
+        string manyRemoved=String.Join("\n",Enumerable.Range(0,140).Select(i=>"旧段落"+i));
+        string manyAdded=String.Join("\n",Enumerable.Range(0,140).Select(i=>"新段落"+i));
+        rows=PolishDiff.CompareParagraphs(manyRemoved+"\n"+deadline+"\n旧结尾",
+            "新开头\n"+deadline+"\n"+manyAdded);
+        Check(rows.Any(row=>row.IsUnchanged&&row.Before==deadline&&row.BeforeNumber==141&&row.AfterNumber==2)
+            &&rows.Where(row=>row.Before!=null).Select(row=>row.BeforeNumber).SequenceEqual(Enumerable.Range(1,142))
+            &&rows.Where(row=>row.After!=null).Select(row=>row.AfterNumber).SequenceEqual(Enumerable.Range(1,142)),
+            "large rewrites keep unique unchanged anchors without dropping or reordering content on either side");
+
+        var task=repo.NewTask("连续润色");
+        task.Original="据要求，请尽快提交材料。\n抄送办公室。";
+        task.Request="让语气更平实";
+        repo.Save(task);
+        Call(window,"OpenPage","连续润色",task);Pump();
+        var tabs=Tree(window).OfType<TabControl>().Single();
+        Check(!((TabItem)tabs.Items[1]).IsEnabled,"older tasks without a captured revision open normally");
+
+        var model=new PolishModel { Reply="请尽快提交材料。\n抄送办公室。" };
+        var logic=new TaskLogic(repo,app,model,message=>{});
+        task.Draft=logic.Polish(task,CancellationToken.None);
+        Check(task.LastPolish.Before==task.Original&&task.LastPolish.After==task.Draft,
+            "first polish compares against the imported original");
+        task.Draft="请尽快提交材料。\n抄送办公室，便于存档。";
+        string handEdit=task.Draft;
+        model.Reply="请及时提交资料。\n抄送办公室，便于存档。";
+        task.Draft=logic.Polish(task,CancellationToken.None);
+        Check(task.LastPolish.Before==handEdit&&task.LastPolish.After==task.Draft&&model.Prompt.Contains(handEdit),
+            "continued polish captures the edited draft actually sent to the model");
+        var last=task.LastPolish;
+        model.Reply="请在2099年前提交资料。";
+        try { logic.Polish(task,CancellationToken.None);throw new Exception("Expected rejected model output"); }
+        catch(InvalidDataException) { }
+        using(var cancel=new CancellationTokenSource()) {
+            cancel.Cancel();
+            try { logic.Polish(task,cancel.Token);throw new Exception("Expected cancellation"); }
+            catch(OperationCanceledException) { }
+        }
+        Check(ReferenceEquals(last,task.LastPolish),"failed and cancelled runs keep the last completed comparison");
+
+        var saved=JsonText.Copy(task);
+        saved.Draft+="\n手动补记。";
+        repo.Save(saved);
+        Call(window,"OpenPage","连续润色",repo.Load(saved.Id));Pump();
+        tabs=Tree(window).OfType<TabControl>().Single();
+        tabs.SelectedIndex=1;Pump();
+        var comparison=Tree(window).OfType<ScrollViewer>().Single(v=>AutomationProperties.GetName(v)=="润色并排对照");
+        var passages=Tree(comparison).OfType<TextBlock>().ToList();
+        var deletion=passages.Single(p=>p.Inlines.OfType<Run>().Any(r=>r.Text=="尽快"&&r.TextDecorations==TextDecorations.Strikethrough));
+        var addition=passages.Single(p=>p.Inlines.OfType<Run>().Any(r=>r.Text=="及时"&&r.TextDecorations==TextDecorations.Underline));
+        Check(deletion.TranslatePoint(new Point(0,0),comparison).X<addition.TranslatePoint(new Point(0,0),comparison).X,
+            "small deletions and additions are highlighted in their own columns");
+        var unchanged=Tree(comparison).OfType<Expander>().Single();
+        Check(!unchanged.IsExpanded&&Convert.ToString(unchanged.Header)=="展开 1 段未修改内容",
+            "unchanged paragraphs are collapsed by default");
+        unchanged.IsExpanded=true;Pump();
+        Check(Tree(unchanged).OfType<TextBlock>().Count(p=>p.Text=="抄送办公室，便于存档。")==2,
+            "expanding unchanged context shows both aligned columns");
+        var selector=Tree(window).OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="修改对照方式");
+        selector.SelectedItem="修改前";Pump();
+        var viewer=Tree(window).OfType<FlowDocumentScrollViewer>().Single();
+        string displayed=TextRules.Newlines(new TextRange(viewer.Document.ContentStart,viewer.Document.ContentEnd).Text).TrimEnd('\n');
+        Check(displayed==handEdit,"before view shows the complete previous draft");
+        selector.SelectedItem="修改后";Pump();
+        viewer=Tree(window).OfType<FlowDocumentScrollViewer>().Single();
+        displayed=TextRules.Newlines(new TextRange(viewer.Document.ContentStart,viewer.Document.ContentEnd).Text).TrimEnd('\n');
+        Check(displayed==last.After,"after view shows the captured result without later manual edits");
+        tabs.SelectedIndex=0;Pump();
+        Call(window,"SaveCurrent");
+        Check(repo.Load(saved.Id).Draft==saved.Draft&&repo.Load(saved.Id).LastPolish.After==last.After,
+            "switching comparison views leaves the editable draft and saved snapshot intact");
+        selector.SelectedItem="并排对照";tabs.SelectedIndex=1;Pump();
+        Save(window,Path.Combine(root,"连续润色增删对照.png"));
+    }
     [STAThread] static void Main(string[] args) { try { Run(args); }catch(Exception error) { Console.Error.WriteLine(error);Environment.ExitCode=1; } }
     static void Run(string[] args) {
         string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);var app=new Installation(Path.GetFullPath(args[1]));var repo=new Repository(Path.Combine(root,"data"));repo.SaveOptions(new UserOptions { Notify=false });System.Windows.Media.RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;var application=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
@@ -75,13 +208,12 @@ static class Ui402 {
         targetCheck=Tree(window).OfType<CheckBox>().Single(b=>AutomationProperties.GetName(b)=="待检查"&&((Attachment)b.DataContext).Name=="B执行.csv");
         Call(targetCheck,"OnClick");Pump();Call(window,"SaveCurrent");
         Check(start.IsEnabled&&repo.Load(ready.Id).Attachments[1].IncludeInCheck,"turning the target back on enables review and persists through save");
-        if(!File.Exists(Path.Combine(app.Root,"runtime","inference","llama-cli.exe"))||
-           !File.Exists(Path.Combine(app.Root,"runtime","models","assistant-qwen3-4b-q4_k_m.gguf"))) {
+        if(!File.Exists(app.ModelPath(repo.Options()))) {
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
             Click(window,"开始检查");
             var timeout=DateTime.UtcNow.AddSeconds(8);
             while((bool)Field(window,"busy")&&DateTime.UtcNow<timeout) { System.Threading.Thread.Sleep(15);Pump(); }
-            Check(!(bool)Field(window,"busy")&&start.IsEnabled&&Tree(window).OfType<TextBlock>().Any(t=>t.IsVisible&&t.Text.Contains("本地模型或推理组件缺失")),"missing runtime is reported inline and the user can retry");
+            Check(!(bool)Field(window,"busy")&&start.IsEnabled&&Tree(window).OfType<TextBlock>().Any(t=>t.IsVisible&&t.Text.Contains("本地模型缺失")),"missing model is reported inline and the user can retry");
         }
         var hints=Tree(window).OfType<Expander>().First(e=>Equals(e.Header,"常用检查要求"));
         hints.IsExpanded=true;Pump();
@@ -171,6 +303,8 @@ static class Ui402 {
         Check(tasks.Items.Count==1&&taskDetailsText.Contains(handoff.Request)&&taskDetailsText.Contains("本月付款")&&!taskDetailsText.Contains("# 本月付款"),"search finds the saved task and exposes its formatted details");
         Click(window,"继续任务");
         Check(((OfficeTask)Field(window,"active")).Id==handoff.Id,"continue reopens the original task with its saved data");
+        CheckPolishing(window,repo,app,root);
+        CheckSettings(window,repo,root);
         window.Close();application.Shutdown();File.WriteAllText(Path.Combine(root,"ui-result.txt"),"PASS "+count+" UI regressions",Encoding.UTF8);Console.WriteLine("PASS ALL "+count);
     }
 }

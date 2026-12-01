@@ -2,11 +2,15 @@ using System;
 using System.Collections.Generic;
 
 namespace OfficeAssistant.Four {
+    public enum LocalInferenceMode { Automatic, CudaOnDemand, CpuOnly }
+
     public sealed class UserOptions {
         public string Accent { get; set; } public string Typeface { get; set; }
         public double TextSize { get; set; } public string ExportFolder { get; set; }
         public string ModelFile { get; set; } public bool Notify { get; set; } public bool Sound { get; set; }
-        public UserOptions() { Accent="#345D91";Typeface="Noto Sans SC";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true; }
+        public LocalInferenceMode InferenceMode { get; set; }
+        public string DefaultTextFormat { get; set; }
+        public UserOptions() { Accent="#345D91";Typeface="Noto Sans SC";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true;DefaultTextFormat="DOCX"; }
     }
     public sealed class WorkbookSheet {
         public string Title { get; set; } public List<List<string>> Cells { get; set; }
@@ -34,6 +38,9 @@ namespace OfficeAssistant.Four {
         public string Id { get; set; } public string Feature { get; set; } public string Title { get; set; }
         public string CreatedAt { get; set; } public string ModelStartedAt { get; set; }
         public string Request { get; set; } public string Original { get; set; } public string Draft { get; set; }
+        public PolishRevision LastPolish { get; set; }
+        public string PolishSolutionId { get; set; } public string PolishSolutionRules { get; set; }
+        public string StylePreferenceId { get; set; } public string StylePreferenceType { get; set; } public string StylePreferenceRules { get; set; } public string StylePreferenceExcerpt { get; set; }
         public string Python { get; set; } public string ErrorFeedback { get; set; }
         public string Format { get; set; } public string WordTarget { get; set; } public string PageTarget { get; set; }
         public List<Attachment> Attachments { get; set; } public List<TaskEvent> Events { get; set; }
@@ -45,9 +52,24 @@ namespace OfficeAssistant.Four {
         public List<ReferencePick> ReferencePicks = new List<ReferencePick>(); // [第五单]
         public OfficeTask() {
             Id=Guid.NewGuid().ToString("N");Feature="文件检查";Title="";CreatedAt=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");ModelStartedAt="";
-            Request="";Original="";Draft="";Python="";ErrorFeedback="";Format="DOCX";WordTarget="无";PageTarget="无";
+            Request="";Original="";Draft="";PolishSolutionId="";PolishSolutionRules="";StylePreferenceId="";StylePreferenceType="";StylePreferenceRules="";StylePreferenceExcerpt="";Python="";ErrorFeedback="";Format="DOCX";WordTarget="无";PageTarget="无";
             Attachments=new List<Attachment>();Events=new List<TaskEvent>();PaymentStatements=new List<PaymentStatementVersion>();LearningIds=new List<string>();ImageNames=new List<string>();
         }
+    }
+    public sealed class PolishRevision {
+        public string Before { get; set; }
+        public string After { get; set; }
+    }
+    public sealed class PolishSolution {
+        public string Id { get; set; } public string Name { get; set; } public string Rules { get; set; }
+        public PolishSolution() { Id=Guid.NewGuid().ToString("N");Name="";Rules=""; }
+        public override string ToString() { return Name; }
+    }
+    public sealed class StylePreference {
+        public string Id { get; set; } public string Name { get; set; } public string DocumentType { get; set; }
+        public string Rules { get; set; } public string Excerpt { get; set; }
+        public StylePreference() { Id=Guid.NewGuid().ToString("N");Name="";DocumentType="";Rules="";Excerpt=""; }
+        public override string ToString() { return Name; }
     }
     public sealed class PaymentStatementVersion {
         public string Id { get; set; } public string CreatedAt { get; set; } public string Title { get; set; }

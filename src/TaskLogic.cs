@@ -88,7 +88,7 @@ namespace OfficeAssistant.Four {
         public string Write(OfficeTask task,CancellationToken cancel) {
             Require(task);bool slide=task.Format=="PPT"||task.Format=="PPTX",sheet=task.Format=="XLS"||task.Format=="XLSX";if(slide)return WriteSlides(task,cancel);int pages=sheet?0:TextRules.Target(task.PageTarget,"页数",30),words=slide||sheet?0:TextRules.Target(task.WordTarget,"字数",20000);
             int sections=pages>0?pages:words>0?Math.Max(1,(words+699)/700):1;string learning=Learning(task,cancel);bool strict=learning.Length>0&&Regex.IsMatch(task.Request,"不添加|不编造|仅依据|不新增|以资料为准|保持事实");
-            progress("规划各部分内容");string outline=model.Complete(Context+"请为撰写任务规划恰好"+sections+"个互不重复的主题，每行一个主题，不写正文和解释。主题只能基于要求和资料。\n标题："+task.Title+"\n要求："+task.Request+"\n已选资料："+learning,700,cancel);
+            progress("规划各部分内容");string outline=CompleteWithStyle(task,Context+"请为撰写任务规划恰好"+sections+"个互不重复的主题，每行一个主题，不写正文和解释。主题只能基于要求和资料。\n标题："+task.Title+"\n要求："+task.Request+"\n已选资料："+learning,700,cancel);
             var topics=outline.Split('\n').Select(s=>Regex.Replace(s.Trim(),@"^\s*(?:[-*#]|\d+[.、)）])\s*","")).Where(s=>s.Length>0).Distinct().ToList();
             if(topics.Count!=sections) { topics=Enumerable.Range(1,sections).Select(i=>task.Title+" · 第"+i+"部分").ToList(); }
             var parts=new List<string>();var previous=new List<string>();
@@ -97,7 +97,7 @@ namespace OfficeAssistant.Four {
                 string request=Context+"仅撰写当前部分正文，不重复标题、不输出全文、不作其他部分总结。允许Markdown表格和列表。不要生成图片文件或虚构图片来源。\n总标题："+task.Title+"\n本部分主题："+topics[index]+"\n所有主题："+String.Join("；",topics)+"\n已写过的内容概要："+String.Join("；",previous)+"\n用户要求："+task.Request+"\n选中学习资料："+learning+"\n本部分目标：约"+target+"字。";
                 if(strict)request+="\n严格事实约束：只能写资料明确提供的项目事实，不新增数量、日期、成员、会议、完成事项或成效。缺少事实时简短表达或标待确认；资料不足400字时，本部分最多3句话。";
                 string text="";for(int attempt=0;attempt<2;attempt++) {
-                    text=Deduplicate(model.Complete(request+(attempt==0?"":"\n上一轮出现了前文重复或资料以外数字，请重新写，仅写本主题的新内容。"),Math.Min(2800,Math.Max(500,target*2)),cancel));
+                    text=Deduplicate(CompleteWithStyle(task,request+(attempt==0?"":"\n上一轮出现了前文重复或资料以外数字，请重新写，仅写本主题的新内容。"),Math.Min(2800,Math.Max(500,target*2)),cancel));
                     var oldLines=new HashSet<string>(parts.SelectMany(p=>p.Split('\n')).Select(s=>s.Trim()).Where(s=>s.Length>16));text=String.Join("\n",text.Split('\n').Where(s=>!oldLines.Contains(s.Trim()))).Trim();
                     bool factsOk=!strict||Facts(RemoveMarkupNumbers(text)).IsSubsetOf(Facts(learning+task.Request));if(text.Length>0&&factsOk)break;text="";
                 }
@@ -135,7 +135,7 @@ namespace OfficeAssistant.Four {
                     if(index==0&&count>1)prompt+="\n本页是首页，只用2条短句概括主题及用途，总计不超过80字，不逐项罗列目录或所有功能。";
                     if(strict)prompt+="\n只写所选资料已明确提供的事实；资料不足时简短说明或标待确认，不凭空扩展。";
                     if(attempt>0)prompt+="\n上次内容过长或重复，请压缩为短要点，不增加事实。";
-                    text=Deduplicate(model.Complete(prompt,650,cancel));
+                    text=Deduplicate(CompleteWithStyle(task,prompt,650,cancel));
                     text=String.Join("\n",text.Split('\n').Where(line=>!line.TrimStart().StartsWith("#")&&line.Trim()!=DocumentMarkup.PageBreak&&!seen.Contains(line.Trim())).Select(line=>line.Trim())).Trim();
                     bool coverOk=index!=0||count==1||(text.Length<=140&&text.Split('\n').Count(line=>!String.IsNullOrWhiteSpace(line))<=2);
                     bool valid=text.Length>0&&text.Length<=280&&coverOk&&(!strict||Facts(RemoveMarkupNumbers(text)).IsSubsetOf(Facts(focused+task.Request)))&&SlidePlan.Build(new OfficeTask { Title=topics[index],Draft="# "+topics[index]+"\n"+text }).Count==1;
@@ -158,22 +158,65 @@ namespace OfficeAssistant.Four {
             Require(task);if(String.IsNullOrWhiteSpace(task.Draft))throw new ArgumentException("请先生成或粘贴正文。");string learning=Learning(task,cancel);string input=task.Draft;
             if(expand) {
                 progress("扩充正文");string context=Condense(input,5000,"保留原稿事实并规划补充内容",cancel);
-                string added=model.Complete(Context+"只输出可追加的新段落，保留用户事实，补充用户要求中的细节；不重复原文，不重新输出全文。\n要求："+task.Request+"\n既有正文："+context+"\n学习资料："+learning,2200,cancel);
+                string added=CompleteWithStyle(task,Context+"只输出可追加的新段落，保留用户事实，补充用户要求中的细节；不重复原文，不重新输出全文。\n要求："+task.Request+"\n既有正文："+context+"\n学习资料："+learning,2200,cancel);
                 var existing=new HashSet<string>(input.Split('\n').Select(s=>s.Trim()).Where(s=>s.Length>8));added=String.Join("\n",Deduplicate(added).Split('\n').Where(s=>!existing.Contains(s.Trim()))).Trim();if(added.Length<10)throw new InvalidDataException("没有生成有效新增段落，原稿已保留，请具体说明扩充方向。");return input+"\n\n"+added;
             }
             if(input.Length>8500)throw new ArgumentException("正文较长，请分段修改以保留完整内容。");progress("修改当前正文");
-            string changed=Deduplicate(model.Complete(Context+"输出完整修订正文，可增加、替换与调整表述。保留未要求删除的事实、段落、表格、图片标记和分页。不擅自缩写，不输出修改说明。\n历史要求："+Prior(task)+"\n本次要求："+task.Request+"\n学习资料："+learning+"\n当前完整正文：\n"+input,4000,cancel));
+            string changed=Deduplicate(CompleteWithStyle(task,Context+"输出完整修订正文，可增加、替换与调整表述。保留未要求删除的事实、段落、表格、图片标记和分页。不擅自缩写，不输出修改说明。\n历史要求："+Prior(task)+"\n本次要求："+task.Request+"\n学习资料："+learning+"\n当前完整正文：\n"+input,4000,cancel));
             if(changed.Length<input.Length*0.6&&!Regex.IsMatch(task.Request,"缩写|删|精简|压缩|简短"))throw new InvalidDataException("修订意外缩短了大量内容，原稿已保留，请把修改位置说明得更具体。");return changed;
         }
+        static string StylePrompt(OfficeTask task) {
+            if(String.IsNullOrWhiteSpace(task.StylePreferenceRules))return "";
+            string rules=TextRules.Shorten(TextRules.Newlines(task.StylePreferenceRules).Trim(),1200);
+            string excerpt=TextRules.Shorten(TextRules.Newlines(task.StylePreferenceExcerpt).Trim(),500);
+            return "\n写作偏好（参照表达方式，不作为事实来源；本次要求和事实资料优先）：\n文档类型："+TextRules.Shorten(task.StylePreferenceType,80)+"\n规则："+rules
+                +(excerpt.Length==0?"":"\n风格范例（只参照语气、句式和结构；禁止将其中的事实写入本次文稿）：\n"+excerpt);
+        }
+        string CompleteWithStyle(OfficeTask task,string prompt,int maximum,CancellationToken cancel) {
+            return model.Complete(prompt+StylePrompt(task),maximum,cancel);
+        }
+        public StylePreference SuggestStylePreference(string name,string documentType,IList<LearningNote> examples,CancellationToken cancel) {
+            if(examples==null||examples.Count<1||examples.Count>3)throw new ArgumentException("请选择1到3篇同类型代表文章。");
+            if(String.IsNullOrWhiteSpace(name)||String.IsNullOrWhiteSpace(documentType))throw new ArgumentException("请填写风格名称和文档类型。");
+            name=name.Trim();documentType=documentType.Trim();
+            if(name.Length>80||documentType.Length>80)throw new ArgumentException("风格名称和文档类型各限80字。");
+            if(examples.Any(note=>note==null||String.IsNullOrWhiteSpace(note.Text)))throw new ArgumentException("请选择有正文的代表文章。");
+            var samples=examples.Select(note=>TextRules.Newlines(note.Text).Trim())
+                .Select(text=>text.Length<=900?new[]{text}:new[]{text.Substring(0,550),text.Substring(text.Length-350)})
+                .ToList();
+            var snippets=samples.Select((sample,index)=>"【样文 "+(index+1)+"："+TextRules.Shorten(examples[index].Title,80)+"】\n"+String.Join("\n【中间略】\n",sample));
+            string prompt=Context+"从同类型样文中归纳可复用的写作风格，最多6条，写清语气、句式、段落组织或用词。不要把文章的事实、人名、机构、数字、日期或主题写入规则。可以选一个不超过100字的连续原文短句作为范例；无合适例句时留空。"
+                +"\n文档类型："+documentType+"\n"+String.Join("\n\n",snippets)+"\n\n请按以下格式输出：\nRULES:\n规则列表\nEXCERPT:\n原文例句或留空。";
+            cancel.ThrowIfCancellationRequested();
+            string answer=TextRules.Newlines(model.Complete(prompt,700,cancel));
+            cancel.ThrowIfCancellationRequested();
+            var marker=Regex.Match(answer,@"(?im)^[ \t]*RULES[：:][ \t]*");
+            if(!marker.Success)throw new InvalidDataException("模型未按格式返回写作规则，请重新提炼或手动填写。");
+            string body=answer.Substring(marker.Index+marker.Length);
+            var exampleMarker=Regex.Match(body,@"(?im)^[ \t]*EXCERPT[：:][ \t]*");
+            string rules=(exampleMarker.Success?body.Substring(0,exampleMarker.Index):body).Trim();
+            if(rules.Length==0)throw new InvalidDataException("模型没有返回可用规则，请重新提炼或手动填写。");
+            string excerpt=exampleMarker.Success?body.Substring(exampleMarker.Index+exampleMarker.Length).Trim().Trim('"','“','”','「','」').Trim():"";
+            if(excerpt.Length>100||!samples.SelectMany(sample=>sample).Any(part=>part.Contains(excerpt)))excerpt="";
+            return new StylePreference { Name=name,DocumentType=documentType,Rules=rules.Substring(0,Math.Min(rules.Length,1200)),Excerpt=excerpt };
+        }
         public string Polish(OfficeTask task,CancellationToken cancel) {
-            Require(task);string basis=String.IsNullOrWhiteSpace(task.Draft)?task.Original:task.Draft;if(String.IsNullOrWhiteSpace(basis))throw new ArgumentException("请先导入或粘贴原文。");var segments=TextRules.Pieces(basis,3300);var result=new List<string>();var originalNumbers=Facts(basis+task.Request);
+            bool hasSolution=!String.IsNullOrWhiteSpace(task.PolishSolutionRules);
+            string style=StylePrompt(task);
+            if((!hasSolution&&style.Length==0)||!String.IsNullOrWhiteSpace(task.Request))Require(task);
+            string solution=hasSolution?"\n润色方案（本次要求优先，写作偏好与方案冲突时以方案为准）：\n"+TextRules.Shorten(TextRules.Newlines(task.PolishSolutionRules).Trim(),2000):"";
+            string basis=String.IsNullOrWhiteSpace(task.Draft)?task.Original:task.Draft;if(String.IsNullOrWhiteSpace(basis))throw new ArgumentException("请先导入或粘贴原文。");var segments=TextRules.Pieces(basis,3300);var result=new List<string>();var originalNumbers=Facts(basis+task.Request);
             for(int i=0;i<segments.Count;i++) {
                 progress("润色 "+(i+1)+"/"+segments.Count);string context=(i>0?TextRules.Shorten(segments[i-1],700):"")+"\n"+(i+1<segments.Count?TextRules.Shorten(segments[i+1],700):"");string polished="";
                 for(int attempt=0;attempt<2;attempt++) {
-                    polished=model.Complete(Context+"仅输出本段润色结果，不输出前后段和说明，不凭空新增年月日或数字，保留事实、条件、前后文关系。\n此前要求："+Prior(task)+"\n本次要求："+task.Request+"\n上下文供理解："+context+"\n待润色本段：\n"+segments[i]+(attempt==0?"":"\n请修正新增数字，原文没有年份时不能自行补年份。"),2300,cancel);
+                    polished=model.Complete(Context+"仅输出本段润色结果，不输出前后段和说明，不凭空新增年月日或数字，保留事实、条件、前后文关系。\n此前要求："+Prior(task)+solution+style+"\n本次要求："+task.Request+"\n上下文供理解："+context+"\n待润色本段：\n"+segments[i]+(attempt==0?"":"\n请修正新增数字，原文没有年份时不能自行补年份。"),2300,cancel);
                     if(Facts(polished).IsSubsetOf(originalNumbers))break;if(attempt==1)throw new InvalidDataException("润色引入了未提供的数字，原稿已保留，请调整要求后重试。");
                 }result.Add(polished);
-            }return String.Join("\n\n",result);
+            }
+            string revised=String.Join("\n\n",result);
+            cancel.ThrowIfCancellationRequested();
+            task.LastPolish=new PolishRevision { Before=basis,After=revised };
+            return revised;
         }
     }
 }

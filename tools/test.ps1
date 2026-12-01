@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('Cross', 'Core', 'Model', 'UI', 'Release', 'Payment', 'Department', 'DepartmentUi', 'Required', 'RequiredUi', 'Correction', 'CorrectionUi', 'Reference', 'ReferenceUi', 'Integration')]
+    [ValidateSet('Cross', 'Core', 'Model', 'UI', 'Release', 'Payment', 'Department', 'DepartmentUi', 'Required', 'RequiredUi', 'Correction', 'CorrectionUi', 'Reference', 'ReferenceUi', 'Integration', 'Styles')]
     [string]$Suite = 'Cross',
     [string]$ComponentRoot = ''
 )
@@ -34,6 +34,7 @@ $names['Correction'] = 'CorrectionExperience'
 $names['CorrectionUi'] = 'CorrectionExperienceUi'
 # 合入后的串联验收（第四/五/六单同页共存）
 $names['Integration'] = 'Integration456'
+$names['Styles'] = 'StylePreferences'
 $name = $names[$Suite]
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $relativeRun = 'qa\' + $Suite.ToLowerInvariant() + '-' + $stamp

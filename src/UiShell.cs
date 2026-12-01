@@ -142,7 +142,13 @@ namespace OfficeAssistant.Four.Desktop {
             status.Text="就绪";
             pageDescription.Text=feature=="文件检查"?"对照原始资料并复核差异":feature=="表格分析"?"核对或汇总表格数据":"";
             pageDescription.Visibility=pageDescription.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
-            if(TaskFeatures.Contains(feature)) { if(restored!=null)active=restored;else if(sessions.ContainsKey(feature))active=sessions[feature];else active=repository.NewTask(feature);sessions[feature]=active; }
+            if(TaskFeatures.Contains(feature)) {
+                if(restored!=null)active=restored;
+                else if(sessions.ContainsKey(feature))active=sessions[feature];
+                else if(feature=="文本撰写"||feature=="连续润色")active=repository.NewTask(feature,TextExportFormat(options.DefaultTextFormat));
+                else active=repository.NewTask(feature);
+                sessions[feature]=active;
+            }
             if(feature=="文件检查"||feature=="表格分析")ShowReview(feature=="表格分析");else if(feature=="文本撰写")ShowWriting();else if(feature=="连续润色")ShowPolishing();else if(feature=="历史记录")ShowHistory();else if(feature=="学习库")ShowLearning();else ShowSettings();dirty=false;
         }
         void ResetTask() { if(active==null)return;string feature=active.Feature;SaveCurrent();sessions.Remove(feature);active=null;OpenPage(feature,null); }
@@ -152,7 +158,8 @@ namespace OfficeAssistant.Four.Desktop {
             status.Text="正在"+action+"…";
             try {
                 if(feedback!=null)feedback(status.Text,true);
-                string result=await Task.Run(()=> { var local=new LocalTextModel(installation,repository,options,()=>repository.ModelBeginning(snapshot));var logic=new TaskLogic(repository,installation,local,message=>Dispatcher.BeginInvoke((Action)(()=>{status.Text=message;if(feedback!=null)feedback(message,true);})));return work(snapshot,logic,cancellation.Token); });
+                Action<string> report=message=>Dispatcher.BeginInvoke((Action)(()=>{status.Text=message;if(feedback!=null)feedback(message,true);}));
+                string result=await Task.Run(()=> { var local=new LocalTextModel(installation,repository,options,()=>repository.ModelBeginning(snapshot),report);var logic=new TaskLogic(repository,installation,local,report);return work(snapshot,logic,cancellation.Token); });
                 active=snapshot;sessions[active.Feature]=active;apply(active,result);repository.Record(active,action,active.Request,result,"完成");status.Text=action+"完成，已保存历史。";
                 if(feedback!=null)feedback("",false);
                 if(options.Sound)System.Media.SystemSounds.Asterisk.Play();if(options.Notify) { notifications.Icon=System.Drawing.SystemIcons.Information;notifications.Visible=true;notifications.ShowBalloonTip(3500,"知策办公 4",action+"完成",System.Windows.Forms.ToolTipIcon.Info); }
