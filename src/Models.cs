@@ -10,7 +10,13 @@ namespace OfficeAssistant.Four {
         public string ModelFile { get; set; } public bool Notify { get; set; } public bool Sound { get; set; }
         public LocalInferenceMode InferenceMode { get; set; }
         public string DefaultTextFormat { get; set; }
-        public UserOptions() { Accent="#345D91";Typeface="Noto Sans SC";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true;DefaultTextFormat="DOCX"; }
+        // [OCR] 表格识图配置：默认演示模式（不联网、不花钱），服务商与密钥供二期真接。
+        public string OcrMode { get; set; }            // "演示" 或 "真实"
+        public string OcrProvider { get; set; }        // 百度智能云 / 腾讯云 / 阿里云
+        public string OcrAppId { get; set; }
+        public string OcrSecret { get; set; }
+        public string OcrToken { get; set; }           // 百度 access_token，运行时临时获取，不写日志
+        public UserOptions() { Accent="#345D91";Typeface="Noto Sans SC";TextSize=14;ExportFolder="@package/输出";ModelFile="";Notify=true;DefaultTextFormat="DOCX";OcrMode="演示";OcrProvider="百度智能云";OcrAppId="";OcrSecret="";OcrToken=""; }
     }
     public sealed class WorkbookSheet {
         public string Title { get; set; } public List<List<string>> Cells { get; set; }
@@ -50,6 +56,7 @@ namespace OfficeAssistant.Four {
         public List<PaymentStatementVersion> PaymentStatements { get; set; }
         public List<string> LearningIds { get; set; } public List<string> ImageNames { get; set; }
         public List<ReferencePick> ReferencePicks = new List<ReferencePick>(); // [第五单]
+        public List<List<string>> OcrRows = new List<List<string>>(); // [OCR] 图片转表格识别结果，可编辑
         public OfficeTask() {
             Id=Guid.NewGuid().ToString("N");Feature="文件检查";Title="";CreatedAt=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");ModelStartedAt="";
             Request="";Original="";Draft="";PolishSolutionId="";PolishSolutionRules="";StylePreferenceId="";StylePreferenceType="";StylePreferenceRules="";StylePreferenceExcerpt="";Python="";ErrorFeedback="";Format="DOCX";WordTarget="无";PageTarget="无";

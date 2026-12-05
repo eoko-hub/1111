@@ -87,6 +87,24 @@ namespace OfficeAssistant.Four.Desktop {
             var displayCard=SettingsCard("显示与提醒",
                 SettingsLabel("整体色调"),Actions(palette,MakeButton("自定义色调",()=>ChooseSettingsColor(palette))),
                 SettingsLabel("字体与字号"),Actions(fonts,size),Rule(),notify,sound);
+            // [OCR] 图片转表格：识别模式与服务商配置。默认演示不联网；真实模式填密钥后二期可接云端 OCR。
+            var ocrMode=Choice(new[]{"演示（不联网）","真实 API（需密钥）"},options.OcrMode=="真实"?"真实 API（需密钥）":"演示（不联网）");
+            ocrMode.HorizontalAlignment=HorizontalAlignment.Left;ocrMode.MinWidth=180;
+            AutomationProperties.SetName(ocrMode,"图片转表格识别模式");
+            var ocrProvider=Choice(new[]{"百度智能云","腾讯云","阿里云"},String.IsNullOrEmpty(options.OcrProvider)?"百度智能云":options.OcrProvider);
+            AutomationProperties.SetName(ocrProvider,"OCR 服务商");
+            var ocrAppId=Edit(options.OcrAppId??"",false);
+            AutomationProperties.SetName(ocrAppId,"OCR AppID");
+            var ocrSecret=Edit(options.OcrSecret??"",false);
+            AutomationProperties.SetName(ocrSecret,"OCR 密钥");
+            var ocrTestResult=Note("");ocrTestResult.Visibility=Visibility.Collapsed;
+            var ocrCard=SettingsCard("OCR 识图 · 图片转表格",
+                SettingsLabel("识别模式"),ocrMode,
+                Note("演示模式使用内置样例走完整流程，不联网、不产生费用；真实模式需填密钥并保持联网。"),
+                SettingsLabel("服务商"),Actions(ocrProvider),
+                SettingsLabel("AppID / 密钥"),ocrAppId,ocrSecret,
+                Actions(MakeButton("测试连通性",()=>TestOcrConnection(ocrProvider.Text,ocrAppId.Text,ocrSecret.Text,ocrTestResult)),ocrTestResult),
+                Note("密钥仅保存在本机配置，不写入日志或导出文件。"));
             var supportCard=SettingsCard("数据与维护",
                 SettingsLabel("应用数据目录"),Note(repository.Root),
                 Actions(MakeButton("打开数据目录",()=>OpenSettingsPath(repository.Root)),
@@ -94,7 +112,7 @@ namespace OfficeAssistant.Four.Desktop {
                     MakeButton("校验交付文件",CheckDeliveryFromSettings)));
 
             var left=Panel();left.Children.Add(modelCard);left.Children.Add(filesCard);
-            var right=Panel();right.Children.Add(displayCard);right.Children.Add(supportCard);
+            var right=Panel();right.Children.Add(displayCard);right.Children.Add(ocrCard);right.Children.Add(supportCard);
             var layout=new DockPanel { Background=Canvas };
             var save=MakeButton("保存并应用设置",()=>{
                 string destination=Path.GetFullPath(folder.Text.Trim());
@@ -103,7 +121,9 @@ namespace OfficeAssistant.Four.Desktop {
                     Accent=palette.Text.Substring(palette.Text.IndexOf('#')),Typeface=fonts.Text,
                     TextSize=Double.Parse(size.Text,CultureInfo.InvariantCulture),ExportFolder=installation.PortableDirectory(destination),
                     Notify=notify.IsChecked==true,Sound=sound.IsChecked==true,ModelFile=chosen,
-                    InferenceMode=modes[mode.SelectedIndex],DefaultTextFormat=TextExportFormat(format.Text)
+                    InferenceMode=modes[mode.SelectedIndex],DefaultTextFormat=TextExportFormat(format.Text),
+                    OcrMode=ocrMode.Text.StartsWith("真实")?"真实":"演示",OcrProvider=Convert.ToString(ocrProvider.SelectedItem),
+                    OcrAppId=ocrAppId.Text.Trim(),OcrSecret=ocrSecret.Text.Trim(),OcrToken=options.OcrToken
                 };
                 repository.SaveOptions(changed);
                 if(options.InferenceMode!=changed.InferenceMode||!String.Equals(options.ModelFile??"",changed.ModelFile,StringComparison.OrdinalIgnoreCase))
@@ -174,6 +194,16 @@ namespace OfficeAssistant.Four.Desktop {
                 status.Text=result.Text;busy=false;navigation.IsEnabled=true;body.IsEnabled=true;
                 cancelButton.IsEnabled=false;cancelButton.Visibility=Visibility.Collapsed;cancellation=null;probe.Dispose();
             }
+        }
+
+        // [OCR] 连通性测试：一期演示只校验配置是否填写；真实 API 调用留二期，不在此处联网。
+        void TestOcrConnection(string provider,string appId,string secret,TextBlock result) {
+            result.Visibility=Visibility.Visible;
+            if(String.IsNullOrWhiteSpace(appId)||String.IsNullOrWhiteSpace(secret)) {
+                result.Text="未填写 AppID 或密钥；演示模式无需填写。";return;
+            }
+            result.Text="配置已保存（"+provider+"）。真实 API 调用将在二期接入；当前演示模式可直接使用图片转表格。";
+            status.Text=result.Text;
         }
 
         async void CheckDeliveryFromSettings() {

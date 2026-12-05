@@ -43,6 +43,7 @@ namespace OfficeAssistant.Four.Desktop {
             AddNavigationLink(links,"历史记录","全部任务","M3,3 H15 V15 H3 Z M6,7 H12 M6,11 H12");
             links.Children.Add(new TextBlock { Text="办公工具",Foreground=RailMuted,FontSize=12,Margin=new Thickness(8,17,0,5) });
             AddNavigationLink(links,"文件检查","文件检查","M5,2 H11 L15,6 V16 H5 Z M8,11 L10,13 L13,9");
+            AddNavigationLink(links,"图片转表格","图片转表格","M2,3 H14 V13 H2 Z M4,6 H12 M4,9 H12 M6,11 H10"); // [OCR] 图片表格→文字表格
             AddNavigationLink(links,"表格分析","表格分析","M3,3 H15 V15 H3 Z M3,7 H15 M8,7 V15");
             AddNavigationLink(links,"文本撰写","文本撰写","M4,2 H11 L14,5 V16 H4 Z M7,8 H11 M7,11 H11");
             AddNavigationLink(links,"连续润色","连续润色","M4,13 L5,9 L12,2 L16,6 L9,13 Z M10,4 L14,8");
@@ -138,6 +139,7 @@ namespace OfficeAssistant.Four.Desktop {
             catch(Exception error) { status.Text="自动保存失败："+error.Message; }finally { saving=false; }
         }
         void OpenPage(string feature,OfficeTask restored) {
+            if(feature=="图片转表格") { if(!busy)ShowTableOcr(); return; } // [OCR] 打开独立窗口，不切换主页面
             if(busy)return;SaveCurrent();capture=()=>{};active=null;page=feature;pageTitle.Text=feature=="历史记录"?"全部任务":feature;ApplyPreferences();
             status.Text="就绪";
             pageDescription.Text=feature=="文件检查"?"对照原始资料并复核差异":feature=="表格分析"?"核对或汇总表格数据":"";
