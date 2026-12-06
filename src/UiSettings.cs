@@ -100,10 +100,13 @@ namespace OfficeAssistant.Four.Desktop {
             var ocrTestResult=Note("");ocrTestResult.Visibility=Visibility.Collapsed;
             var ocrCard=SettingsCard("OCR 识图 · 图片转表格",
                 SettingsLabel("识别模式"),ocrMode,
-                Note("演示模式使用内置样例走完整流程，不联网、不产生费用；真实模式需填密钥并保持联网。"),
+                Note("本机识别用 Windows 系统 OCR：小字图自动放大 2~4 倍，再用两个倍率交叉核对，本地运行、不联网、不产生费用，也没有调用次数上限。"
+                    +"符号方面，竖线、括号、加减号、箭头可以识别；emoji 不在系统 OCR 词表里，会丢失。"),
                 SettingsLabel("服务商"),Actions(ocrProvider),
                 SettingsLabel("AppID / 密钥"),ocrAppId,ocrSecret,
                 Actions(MakeButton("测试连通性",()=>TestOcrConnection(ocrProvider.Text,ocrAppId.Text,ocrSecret.Text,ocrTestResult)),ocrTestResult),
+                Note("云端表格识别 API（百度/腾讯/阿里）为二期接入：填好密钥后，遇到复杂表格或特殊符号可以在二期切到云端识别。"
+                    +"用量按服务商计费，在服务商控制台查看；本地模式没有配额概念。"),
                 Note("密钥仅保存在本机配置，不写入日志或导出文件。"));
             var supportCard=SettingsCard("数据与维护",
                 SettingsLabel("应用数据目录"),Note(repository.Root),

@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace OfficeAssistant.Four.Desktop {
     public sealed partial class WorkspaceWindow {
-        static readonly string[] TaskFeatures = { "文件检查","表格分析","文本撰写","连续润色" };
+        static readonly string[] TaskFeatures = { "文件检查","表格分析","文本撰写","连续润色","图片转表格" }; // [OCR] 登记为任务型页面
 
         void ShowHistory() {
             var search = Edit("", false);

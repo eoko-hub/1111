@@ -33,6 +33,41 @@ static class Ui402 {
             return Reply;
         }
     }
+    static void CheckTableOcr(Window window,string root) {
+        Call(window,"OpenPage","图片转表格",null);Pump();
+        var grid=Tree(window).OfType<DataGrid>().Single(g=>AutomationProperties.GetName(g)=="识别表格");
+        var page=((Delegate)Field(window,"capture")).Target;
+        var rows=new List<List<string>>();
+        rows.Add(new List<string>(new string[] { "快捷键","功能","另一个功能","备注" }));
+        rows.Add(new List<string>(new string[] { "Ctrl+A","全选","隐藏行","" }));
+        rows.Add(new List<string>(new string[] { "Ctrl+C","复制","隐藏列","" }));
+        var suspect=new HashSet<string>();suspect.Add("1,1");
+        Call(page,"LoadRows",rows,true,suspect);Pump();
+        Check(grid.Items.Count==2,"ocr page shows recognized rows with header");
+        var flag=grid.Columns.FirstOrDefault(column=>Convert.ToString(column.Header)=="核对");
+        Check(flag!=null&&flag.Visibility==Visibility.Collapsed,"ocr review flag column stays hidden");
+        window.UpdateLayout();Pump();
+        var container=grid.ItemContainerGenerator.ContainerFromIndex(0) as DataGridRow;
+        var plain=grid.ItemContainerGenerator.ContainerFromIndex(1) as DataGridRow;
+        var warning=container!=null?container.Background as SolidColorBrush:null;
+        var normal=plain!=null?plain.Background as SolidColorBrush:null;
+        Check(warning!=null&&warning.Color.R>0xF4&&warning.Color.B<0xF0,"ocr suspect row is highlighted");
+        Check(normal==null||normal.Color.R>0xF8,"ocr normal row stays white");
+        Check(Tree(window).OfType<Button>().Any(b=>Equals(b.Content,"复制 Markdown"))&&
+              Tree(window).OfType<Button>().Any(b=>Equals(b.Content,"加行"))&&
+              Tree(window).OfType<Button>().Any(b=>Equals(b.Content,"删列")),
+            "ocr page exposes markdown copy and row/column editing");
+        Click(window,"加行");
+        Check(grid.Items.Count==3,"ocr add row works");
+        Click(window,"撤销");
+        Check(grid.Items.Count==2,"ocr undo restores the previous table");
+        Click(window,"重做");
+        Check(grid.Items.Count==3,"ocr redo restores the removed change");
+        Click(window,"清空结果");
+        Check(grid.Items.Count==0,"ocr clear resets the table");
+        Save(window,Path.Combine(root,"图片转表格.png"));
+    }
+
     static void CheckSettings(Window window,Repository repo,string root) {
         var old=JsonText.Read<UserOptions>("{\"Notify\":false}");
         Check(old.InferenceMode==LocalInferenceMode.Automatic&&old.DefaultTextFormat=="DOCX"&&!old.Notify,
@@ -305,6 +340,7 @@ static class Ui402 {
         Check(((OfficeTask)Field(window,"active")).Id==handoff.Id,"continue reopens the original task with its saved data");
         CheckPolishing(window,repo,app,root);
         CheckSettings(window,repo,root);
+        CheckTableOcr(window,root);
         window.Close();application.Shutdown();File.WriteAllText(Path.Combine(root,"ui-result.txt"),"PASS "+count+" UI regressions",Encoding.UTF8);Console.WriteLine("PASS ALL "+count);
     }
 }

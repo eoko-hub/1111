@@ -139,10 +139,9 @@ namespace OfficeAssistant.Four.Desktop {
             catch(Exception error) { status.Text="自动保存失败："+error.Message; }finally { saving=false; }
         }
         void OpenPage(string feature,OfficeTask restored) {
-            if(feature=="图片转表格") { if(!busy)ShowTableOcr(); return; } // [OCR] 打开独立窗口，不切换主页面
             if(busy)return;SaveCurrent();capture=()=>{};active=null;page=feature;pageTitle.Text=feature=="历史记录"?"全部任务":feature;ApplyPreferences();
             status.Text="就绪";
-            pageDescription.Text=feature=="文件检查"?"对照原始资料并复核差异":feature=="表格分析"?"核对或汇总表格数据":"";
+            pageDescription.Text=feature=="文件检查"?"对照原始资料并复核差异":feature=="表格分析"?"核对或汇总表格数据":feature=="图片转表格"?"图片表格转为可编辑文字表格":"";
             pageDescription.Visibility=pageDescription.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
             if(TaskFeatures.Contains(feature)) {
                 if(restored!=null)active=restored;
@@ -151,7 +150,7 @@ namespace OfficeAssistant.Four.Desktop {
                 else active=repository.NewTask(feature);
                 sessions[feature]=active;
             }
-            if(feature=="文件检查"||feature=="表格分析")ShowReview(feature=="表格分析");else if(feature=="文本撰写")ShowWriting();else if(feature=="连续润色")ShowPolishing();else if(feature=="历史记录")ShowHistory();else if(feature=="学习库")ShowLearning();else ShowSettings();dirty=false;
+            if(feature=="文件检查"||feature=="表格分析")ShowReview(feature=="表格分析");else if(feature=="图片转表格")ShowTableOcr();else if(feature=="文本撰写")ShowWriting();else if(feature=="连续润色")ShowPolishing();else if(feature=="历史记录")ShowHistory();else if(feature=="学习库")ShowLearning();else ShowSettings();dirty=false;
         }
         void ResetTask() { if(active==null)return;string feature=active.Feature;SaveCurrent();sessions.Remove(feature);active=null;OpenPage(feature,null); }
         void AddKeywords(StackPanel target,TextBox request,IEnumerable<string> words) { var row=new WrapPanel();foreach(string word in words) { string term=word;row.Children.Add(MakeButton(word,()=>{request.AppendText((String.IsNullOrWhiteSpace(request.Text)?"":Environment.NewLine)+term);request.CaretIndex=request.Text.Length;request.Focus();})); }target.Children.Add(row); }
